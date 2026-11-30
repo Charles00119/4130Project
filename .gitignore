@@ -41,3 +41,12 @@ logs/
 # Secrets
 .env
 *.key
+results*/
+__pycache__/
+*.pyc
+
+.venv/
+.idea/
+results*/
+__pycache__/
+*.pyc

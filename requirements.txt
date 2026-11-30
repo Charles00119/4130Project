@@ -1,0 +1,9 @@
+torch>=2.6
+transformers>=4.57
+datasets>=3.0
+accelerate
+numpy
+scipy
+scikit-learn
+matplotlib
+gradio>=5.0
