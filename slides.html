@@ -79,6 +79,12 @@
   <p class="t">Compared against</p><ul><li>The full model</li><li>A fixed budget, the same neuron count for every word</li><li>Randomly picked neurons</li></ul>
 </div></section>
 
+<section class="slide"><div class="label">2 of 4 &nbsp;·&nbsp; Our Solution</div><h2>The data</h2><div class="body">
+  <p class="t">WikiText</p><ul><li>Ordinary Wikipedia articles, used to see how well the model predicts normal text</li></ul>
+  <p class="t">GSM8K</p><ul><li>Grade school math word problems that take a few steps to solve</li></ul>
+  <p class="t">TriviaQA</p><ul><li>Trivia questions with short factual answers</li></ul>
+</div></section>
+
 <section class="slide"><div class="label">3 of 4 &nbsp;·&nbsp; Results and Demo</div><h2>Result 1: Adaptive beats fixed</h2><div class="cols">
   <div><p>With the same number of neurons on average, letting each token choose is better than one count for everyone</p>
   <ul><li>At 80% of neurons, perplexity is 19.4 for adaptive and 24.7 for fixed (full model is 11.9)</li>
