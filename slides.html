@@ -32,7 +32,6 @@
   .title h1 { font-family:Merriweather,Georgia,serif; font-weight:700; font-size:4.6em; line-height:1.08; margin:0 0 7vh; max-width:86vw; }
   .title .who { font-size:1.35em; }
   .title .meta { position:absolute; right:12vw; bottom:20vh; font-size:.95em; line-height:1.9; }
-  iframe { flex:1; width:100%; border:0; border-radius:8px; background:#0e1116; min-height:0; }
   .small { font-size:.8em; color:var(--muted); margin-top:1vh; }
   .small a { color:var(--blue); }
   #nav { position:fixed; right:1.6vw; bottom:1.6vh; font-size:13px; color:#777; z-index:5; user-select:none; }
@@ -94,11 +93,6 @@
   <p class="t">Stop</p><ul><li>When the newest block barely changes the layer's output, stop. That count is the token's width</li></ul>
   <p class="t">Compare</p><ul><li>Full model (dense), our method (adaptive), same count for every token (fixed), and randomly picked neurons (random)</li></ul>
   <p class="t">Evaluate</p><ul><li>Perplexity, accuracy on math and trivia, AUROC for catching wrong answers, and real speed</li></ul>
-</div></section>
-
-<section class="slide" data-demo="demo/recordings/all.html"><div class="label">Results</div><h2>Demo</h2><div class="body">
-  <iframe title="Neuron activation animation"></iframe>
-  <p class="small">Each column is a layer, each dot is a block of 512 neurons. Purple is always on, green is what this token added, gray is switched off.</p>
 </div></section>
 
 <section class="slide"><div class="label">Results</div><h2>Result 1: Adaptive beats fixed</h2><div class="cols">
@@ -165,15 +159,13 @@ function go(n) {
   cur = Math.min(slides.length - 1, Math.max(0, n));
   slides.forEach((s, i) => {
     s.classList.toggle('on', i === cur);
-    const f = s.querySelector('iframe');
-    if (f) { if (i === cur) { if (!f.getAttribute('src')) f.src = s.dataset.demo; } else f.removeAttribute('src'); }
   });
   nav.textContent = (cur + 1) + ' / ' + slides.length;
   nav.style.color = cur === 0 ? '#cfd8e6' : '#777';
   history.replaceState(null, '', '#' + (cur + 1));
 }
 document.addEventListener('keydown', e => {
-  if (['ArrowRight', 'PageDown', 'Enter'].includes(e.key) || (e.key === ' ' && !e.target.closest('iframe'))) { e.preventDefault(); go(cur + 1); }
+  if (['ArrowRight', 'PageDown', 'Enter'].includes(e.key) || e.key === ' ') { e.preventDefault(); go(cur + 1); }
   else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(cur - 1); }
   else if (e.key === 'Home') go(0); else if (e.key === 'End') go(slides.length - 1);
   else if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
