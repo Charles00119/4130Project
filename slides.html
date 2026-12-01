@@ -74,6 +74,15 @@
       <li>We treat the neuron count as a measurement of the word, not only as a way to save work</li></ul>
 </div></section>
 
+<section class="slide"><div class="label">2 of 4 &nbsp;·&nbsp; Our Solution</div><h2>How this differs from dropout</h2><div class="body">
+  <p class="t">Dropout</p>
+  <ul><li>Switches off random neurons while a model is being trained, so it learns not to rely on any one neuron</li></ul>
+  <p class="t">Our method</p>
+  <ul><li>Switches off the least important neurons while the model is being used, with no training at all</li></ul>
+  <p class="t">Why the difference matters</p>
+  <ul><li>This model was never trained to expect missing neurons, so it can only lose a few before it breaks</li></ul>
+</div></section>
+
 <section class="slide"><div class="label">2 of 4 &nbsp;·&nbsp; Our Solution</div><h2>How we tested it</h2><div class="body">
   <p class="t">Model</p><ul><li>SmolLM2 1.7B Instruct from Hugging Face, 24 layers with 8,192 neurons each, run on one local GPU</li></ul>
   <p class="t">Data</p><ul><li>WikiText for ranking the neurons and measuring perplexity</li><li>GSM8K, 150 grade school math word problems</li><li>TriviaQA, 500 trivia questions</li></ul>
