@@ -2,8 +2,9 @@
 
 CSI-4130/5130 course project, Fall 2026.
 
-**Presentation video:** TODO add link
-**Report:** [report/report.pdf](report/report.pdf)
+- **Presentation video:** PASTE_VIDEO_LINK_HERE
+- **Report:** [report/report.pdf](report/report.pdf)
+- **Presentation page:** [PRESENTATION.md](PRESENTATION.md)
 
 ## Problem
 
@@ -19,8 +20,8 @@ a token needs says about that token.
 
 ## Method
 
-- **Model:** SmolLM2 1.7B Instruct by Hugging Face (open weights, Apache 2.0, Llama-style
-  architecture). Weights are loaded from safetensors only.
+- **Model:** SmolLM2 1.7B Instruct by Hugging Face (open weights, Apache 2.0; 24 layers,
+  8,192 MLP neurons per layer). Weights are loaded from safetensors only.
 - **Ranking:** per layer, neurons are ranked by mean absolute activation on WikiText
   training text times the norm of their output weights.
 - **Progressive activation:** neurons are added in 16 ranked chunks. A token stops at
@@ -34,6 +35,19 @@ a token needs says about that token.
 The adaptive method is simulated by masking, so quality and width numbers are exact
 but nothing runs faster. `experiments/bench_throughput.py` times a physically
 sliced fixed-width model to compare real speed with theoretical FLOP savings.
+
+## Results in brief
+
+- Per-token adaptive width beats a fixed budget at the same average compute at every setting
+  (WikiText perplexity at 80% of neurons: 19.4 adaptive, 24.7 fixed, 11.9 dense).
+- It does not match the dense model: at 93% of neurons GSM8K accuracy falls from 44.7% to 25.3%
+  and TriviaQA from 37.6% to 31.4%. A random neuron order drops to 0%.
+- Mean width is not correlated with token difficulty (Spearman +0.02).
+- The per-layer width profile predicts wrong GSM8K answers (AUROC 0.77) better than entropy
+  (0.63), but is worse than entropy on TriviaQA (0.62 against 0.77).
+- Physically slicing the model gave no measured speed-up at this scale.
+
+Full details are in the report.
 
 ## Data
 
@@ -58,6 +72,7 @@ python experiments/run_all.py --n-gsm8k 150  # full run -> results/ (resumable)
 python experiments/bench_throughput.py       # speed of sliced fixed-width models
 python analysis/analyze.py --results results # figures + results/summary.md
 python demo/app.py --results results         # live dashboard in the browser
+python demo/record_animation.py --results results   # word-by-word animations -> demo/recordings/*.html
 ```
 
 ## Repository layout
@@ -66,7 +81,7 @@ python demo/app.py --results results         # live dashboard in the browser
 src/pw/         method: model wrapper, neuron ranking, data, evaluation
 experiments/    run_all.py (all experiments), bench_throughput.py
 analysis/       analyze.py (figures and tables)
-demo/           app.py (Gradio dashboard)
+demo/           app.py (Gradio dashboard), record_animation.py + render_animation.py (replays)
 tests/          checks on a tiny random model
 report/         final report
 ```
@@ -77,6 +92,10 @@ report/         final report
 - Merity et al. *Pointer Sentinel Mixture Models* (WikiText). 2016.
 - Cobbe et al. *Training Verifiers to Solve Math Word Problems* (GSM8K). 2021.
 - Joshi et al. *TriviaQA: A Large Scale Distantly Supervised Challenge Dataset for Reading Comprehension.* 2017.
+- Liu et al. *Deja Vu: Contextual Sparsity for Efficient LLMs at Inference Time.* 2023.
+- Sun et al. *A Simple and Effective Pruning Approach for Large Language Models.* 2023.
+- Schuster et al. *Confident Adaptive Language Modeling.* 2022.
 - Libraries: PyTorch, Hugging Face Transformers and Datasets, scikit-learn, SciPy, Matplotlib, Gradio.
-- **AI tools:** Claude (Anthropic) was used to help write the code in this repository
-  and to help draft the report. TODO: describe what you did yourself and how you checked the results.
+- **AI tools:** Claude (Anthropic) was used to write the code in this repository, to help scope
+  the experiments, and to draft the report. All experiments were run by the author on local
+  hardware, and all reported numbers come from those runs.
