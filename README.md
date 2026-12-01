@@ -4,7 +4,7 @@ CSI-4130/5130 course project, Fall 2026.
 
 - **Presentation video:** PASTE_VIDEO_LINK_HERE
 - **Report:** [report/report.pdf](report/report.pdf)
-- **Presentation page:** [PRESENTATION.md](PRESENTATION.md)
+- **Slides:** [slides.html](slides.html) (download or clone the repo and open it in a browser; arrow keys move between slides)
 
 ## Problem
 

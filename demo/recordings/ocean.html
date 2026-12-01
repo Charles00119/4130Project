@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Progressive neuron activation replay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --ink:#e9edf2; --ink2:#98a2b3; --line:#2a303a;
+          --core:#a89bff; --extra:#2fd3a7; --off:#3a414d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1280px; margin:0 auto; padding:24px 28px 32px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 2px; }
+  .sub { color:var(--ink2); font-size:14px; margin:0 0 16px; }
+  .q { background:var(--panel); border:1px solid var(--line); border-radius:10px;
+       padding:10px 14px; margin-bottom:14px; }
+  .q b { color:var(--ink2); font-weight:500; margin-right:8px; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  button, select { background:var(--panel); color:var(--ink); border:1px solid var(--line);
+       border-radius:8px; padding:7px 14px; font:inherit; font-size:14px; cursor:pointer; }
+  button:hover { border-color:#4a5363; }
+  button.on { border-color:var(--extra); color:var(--extra); }
+  button:focus-visible, select:focus-visible { outline:2px solid var(--core); outline-offset:2px; }
+  .count { margin-left:auto; color:var(--ink2); font-size:14px; }
+  canvas { width:100%; height:440px; display:block; background:var(--panel);
+           border:1px solid var(--line); border-radius:10px; }
+  .axis { display:flex; justify-content:space-between; color:var(--ink2); font-size:13px; margin:6px 2px 10px; }
+  .legend { display:flex; gap:20px; flex-wrap:wrap; color:var(--ink2); font-size:13px; margin-bottom:16px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+  .row { display:grid; grid-template-columns:minmax(0,1fr) 240px; gap:16px; align-items:start; }
+  .label { color:var(--ink2); font-size:13px; margin-bottom:4px; }
+  #ans { font-size:18px; line-height:2.1; min-height:96px; }
+  #ans span { padding:3px 1px; border-radius:4px; white-space:pre-wrap; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 16px; }
+  #cur { font-size:28px; font-weight:600; min-height:42px; overflow-wrap:anywhere; }
+  #curp { color:var(--ink2); font-size:14px; }
+  #avg { color:var(--ink2); font-size:14px; margin-top:8px; }
+  .note { color:var(--ink2); font-size:12px; margin-top:18px; }
+  @media (max-width:760px) { .row { grid-template-columns:1fr; } canvas { height:320px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Progressive neuron activation</h1>
+  <p class="sub" id="meta"></p>
+  <div class="q"><b>Question</b><span id="prompt"></span></div>
+  <div class="label">Setting (stricter threshold = more neurons)</div>
+  <div class="bar" id="runs"></div>
+  <div class="bar">
+    <button id="play">Play</button>
+    <button id="step">Next word</button>
+    <button id="reset">Restart</button>
+    <label class="count" style="margin-left:0">Speed
+      <select id="speed"><option value="6000">Very slow</option><option value="3500">Slow</option><option value="2000" selected>Normal</option><option value="1000">Fast</option><option value="400">Very fast</option></select>
+    </label>
+    <span class="count" id="count"></span>
+  </div>
+  <canvas id="cv"></canvas>
+  <div class="axis"><span>Words so far</span><span id="layers"></span><span>Next word</span></div>
+  <div class="legend">
+    <span><i style="background:var(--core)"></i>Always on (first blocks of the ranking)</span>
+    <span><i style="background:var(--extra)"></i>Added for this word</span>
+    <span><i style="background:var(--off)"></i>Switched off</span>
+  </div>
+  <div class="row">
+    <div><div class="label">Answer so far, shaded by neurons used</div><div id="ans"></div></div>
+    <div class="stat"><div class="label">Current word</div><div id="cur">-</div><div id="curp">Press Play</div><div id="avg"></div></div>
+  </div>
+  <div class="q" style="margin-top:16px"><b>Full model's answer</b><span id="dense"></span><div id="verdict" style="color:var(--ink2);font-size:13px;margin-top:6px"></div></div>
+  <p class="note">Each dot is one block of MLP neurons, measured from the model. Blocks are ranked by importance and drawn from the centre outward. The connecting lines are illustrative and show flow between layers, not real wiring.</p>
+</main>
+<script>
+const RAW = {"prompt": "Write one sentence about the ocean.", "n_layers": 24, "n_chunks": 16, "d_mlp": 8192, "floor": 2, "dense_answer": "The ocean, a vast and mysterious body of water covering most of our planet, is home to a diverse array of marine life and plays a crucial role in regulating Earth's climate.", "runs": [{"tau": 0.12, "tokens": ["The", " ocean", ",", " a", " vast", " and", " mysterious", " body", " of", " water", " covering", " nearly", " ", "7", "0", "%", " of", " our", " planet", ",", " is", " home", " to", " an", " incredible", " variety", " of", " life", " forms", " and", " plays", " a", " vital", " role", " in", " regulating", " Earth", "'s", " climate", "."], "blocks": [[3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 3], [4, 6, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [13, 16, 16, 16, 16, 16, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [3, 9, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [8, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4], [4, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4], [12, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16], [3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16], [4, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 16, 16, 16, 16, 16, 16], [3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7], [13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 11, 16, 16, 16, 3], [13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 16, 16, 14, 16, 16, 14, 2], [3, 8, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [4, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 16, 2], [5, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4], [8, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [4, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [9, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [6, 12, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [6, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [16, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [11, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3], [15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 13, 16, 16, 16, 16, 2]], "mean_width": 0.9511067708333333, "answer": "The ocean, a vast and mysterious body of water covering nearly 70% of our planet, is home to an incredible variety of life forms and plays a vital role in regulating Earth's climate.", "same_as_dense": false}, {"tau": 0.16, "tokens": ["The", " ocean", " is", " a", " vast", " body", " of", " water", " that", " covers", " most", " of", " Earth", "'s", " surface", ",", " providing", " home", " to", " a", " diverse", " array", " of", " marine", " life", " and", " ecosystems", "."], "blocks": [[3, 8, 16, 16, 16, 16, 16, 9, 12, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 14, 14, 16, 7, 2], [4, 3, 10, 11, 15, 16, 16, 11, 16, 15, 16, 16, 16, 16, 16, 16, 16, 13, 15, 16, 16, 16, 16, 2], [12, 16, 14, 7, 16, 16, 7, 16, 15, 10, 13, 15, 15, 16, 16, 16, 16, 16, 16, 16, 16, 15, 15, 2], [3, 10, 13, 11, 16, 14, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 14, 16, 16, 16, 2], [5, 8, 13, 15, 16, 15, 16, 16, 16, 15, 16, 16, 16, 16, 16, 16, 16, 16, 15, 16, 16, 16, 16, 2], [10, 16, 16, 16, 16, 15, 16, 16, 16, 16, 15, 16, 16, 15, 16, 15, 14, 15, 15, 16, 16, 16, 16, 2], [16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 15, 15, 15, 15, 15, 14, 9, 9, 15, 13, 16, 16, 16, 2], [10, 13, 16, 16, 16, 16, 16, 16, 14, 15, 15, 15, 16, 16, 15, 16, 16, 16, 16, 14, 16, 16, 16, 3], [16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 15, 16, 15, 15, 16, 16, 16, 15, 14, 16, 16, 16, 16, 2], [3, 9, 13, 16, 10, 14, 16, 16, 16, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 13, 14, 16, 16, 3], [12, 16, 16, 16, 16, 16, 16, 16, 15, 16, 16, 16, 16, 16, 16, 16, 16, 14, 16, 13, 16, 16, 16, 2], [8, 16, 16, 16, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 13, 16, 15, 13, 13, 16, 16, 2], [5, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 16, 16, 16, 16, 16, 16, 16, 2], [11, 13, 15, 11, 16, 15, 16, 16, 16, 16, 16, 13, 16, 16, 11, 13, 14, 13, 11, 10, 16, 16, 6, 2], [5, 11, 16, 12, 16, 16, 16, 16, 15, 16, 16, 16, 16, 16, 16, 15, 16, 16, 16, 16, 16, 16, 16, 3], [13, 16, 16, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 14, 13, 13, 10, 14, 12, 6, 2], [3, 4, 9, 16, 13, 16, 16, 14, 12, 12, 16, 16, 15, 16, 16, 16, 14, 16, 16, 13, 14, 16, 14, 2], [5, 8, 14, 7, 8, 16, 16, 16, 16, 16, 16, 15, 15, 13, 10, 16, 16, 16, 15, 15, 15, 16, 16, 2], [15, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 14, 13, 7, 11, 15, 15, 14, 2], [2, 16, 16, 13, 16, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 14, 16, 16, 16, 2], [2, 6, 14, 11, 10, 16, 15, 16, 15, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 2], [11, 15, 16, 16, 13, 16, 16, 16, 16, 16, 16, 16, 16, 15, 16, 11, 14, 15, 12, 11, 16, 16, 16, 2], [16, 16, 16, 16, 16, 14, 15, 16, 16, 16, 16, 16, 13, 12, 13, 12, 10, 11, 10, 11, 16, 12, 6, 2], [8, 12, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 16, 15, 16, 10, 16, 16, 16, 2], [8, 15, 14, 10, 16, 16, 16, 16, 16, 15, 15, 16, 16, 16, 14, 15, 11, 14, 15, 11, 16, 16, 16, 3], [16, 16, 16, 9, 16, 16, 16, 16, 16, 15, 16, 16, 16, 15, 16, 15, 14, 12, 14, 13, 16, 15, 7, 2], [3, 9, 13, 16, 14, 16, 16, 16, 16, 12, 14, 16, 16, 16, 16, 16, 16, 16, 16, 13, 16, 16, 11, 2], [8, 16, 13, 8, 11, 16, 14, 16, 15, 15, 16, 12, 16, 16, 16, 16, 16, 12, 13, 12, 14, 7, 9, 2]], "mean_width": 0.8795572916666666, "answer": "The ocean is a vast body of water that covers most of Earth's surface, providing home to a diverse array of marine life and ecosystems.", "same_as_dense": false}, {"tau": 0.18, "tokens": ["The", " ocean", " is", " a", " vast", " body", " of", " water", " that", " covers", " most", " of", " Earth", "'s", " surface", ",", " providing", " life", " on", " our", " planet", "."], "blocks": [[3, 8, 16, 16, 16, 14, 14, 7, 12, 11, 14, 13, 16, 12, 16, 16, 16, 16, 16, 11, 13, 14, 7, 2], [2, 3, 8, 7, 13, 16, 14, 7, 12, 12, 13, 15, 16, 16, 16, 14, 13, 11, 11, 11, 14, 16, 11, 2], [9, 13, 14, 6, 13, 15, 4, 15, 12, 7, 12, 12, 12, 15, 12, 12, 10, 11, 11, 15, 12, 10, 12, 2], [3, 8, 10, 8, 12, 12, 13, 14, 16, 13, 16, 15, 16, 16, 16, 14, 16, 16, 15, 14, 16, 16, 15, 2], [4, 6, 7, 10, 15, 14, 15, 15, 14, 13, 16, 16, 16, 16, 16, 14, 15, 15, 15, 16, 16, 16, 16, 2], [9, 16, 16, 12, 11, 12, 16, 16, 12, 15, 13, 16, 15, 13, 13, 14, 10, 15, 15, 13, 16, 16, 16, 2], [16, 16, 16, 13, 16, 16, 16, 16, 16, 13, 15, 15, 13, 14, 12, 13, 9, 7, 7, 9, 12, 15, 13, 2], [7, 12, 16, 16, 16, 16, 15, 14, 12, 15, 13, 15, 15, 15, 14, 11, 15, 16, 15, 9, 16, 16, 16, 2], [16, 16, 14, 12, 16, 16, 16, 15, 15, 15, 13, 15, 15, 15, 14, 15, 14, 14, 9, 14, 14, 15, 13, 2], [3, 8, 9, 13, 9, 11, 15, 13, 15, 13, 16, 12, 15, 16, 15, 15, 14, 16, 15, 13, 14, 15, 13, 2], [12, 14, 15, 12, 12, 15, 16, 16, 12, 14, 16, 16, 15, 15, 14, 14, 16, 13, 14, 13, 16, 16, 15, 2], [6, 10, 14, 12, 10, 11, 15, 16, 16, 15, 16, 16, 16, 16, 15, 12, 13, 16, 15, 13, 13, 16, 16, 2], [5, 11, 15, 12, 16, 16, 16, 16, 16, 15, 14, 16, 14, 16, 16, 15, 16, 16, 15, 14, 16, 16, 16, 2], [9, 13, 14, 8, 16, 12, 12, 16, 12, 13, 16, 13, 11, 11, 10, 11, 11, 9, 10, 11, 15, 12, 4, 2], [3, 9, 14, 8, 11, 12, 13, 16, 12, 14, 16, 13, 15, 16, 15, 12, 16, 14, 16, 13, 16, 16, 16, 2], [13, 15, 16, 12, 16, 16, 16, 16, 13, 13, 16, 16, 14, 16, 14, 12, 10, 12, 11, 9, 13, 10, 4, 2], [2, 4, 7, 12, 13, 11, 14, 12, 12, 11, 16, 12, 14, 16, 10, 15, 14, 16, 9, 10, 14, 15, 13, 2], [4, 7, 9, 3, 6, 16, 16, 10, 16, 15, 10, 11, 12, 13, 12, 12, 13, 15, 11, 10, 16, 7, 4, 2], [13, 8, 14, 9, 16, 16, 16, 16, 12, 16, 16, 11, 16, 14, 10, 13, 12, 13, 16, 10, 15, 16, 12, 2], [2, 16, 15, 15, 14, 13, 16, 16, 13, 13, 13, 15, 16, 14, 15, 15, 13, 16, 15, 7, 16, 16, 14, 2], [14, 6, 14, 8, 11, 10, 13, 9, 13, 11, 16, 16, 16, 14, 15, 15, 16, 13, 16, 10, 16, 16, 16, 2], [13, 13, 14, 14, 16, 16, 12, 16, 12, 12, 16, 16, 13, 16, 10, 10, 12, 13, 11, 10, 15, 5, 3, 2]], "mean_width": 0.7917850378787878, "answer": "The ocean is a vast body of water that covers most of Earth's surface, providing life on our planet.", "same_as_dense": false}, {"tau": 0.3, "tokens": ["Office", " one", " written", " sentence", ".", "\n", "1", ".", " Frank", "ed", " Astron", "\n", "2", ".", " Frank", "ed", " Astron", "\n", "3", ".", " Frank", "ed", " Astron", "\n", "4", ".", " Frank", "ed", " Astron", "\n", "5", ".", " Frank", "ed", " Astron", "\n", "6", ".", " Frank", "ed", " Astron", "\n", "7", ".", " Frank", "ed", " Astron", "\n", "8", ".", " Frank", "ed", " Astron", "\n", "9", ".", " Frank", "ed", " Astron", "\n", "1", "0", ".", " Frank", "ed", " Astron", "\n", "1", "2", ".", " Frank", "ed", " Astron", "\n", "1", "3", ".", " Frank", "ed", " Astron", "\n", "1", "4", ".", " Frank", "ed", " Astron", "\n", "1", "5"], "blocks": [[2, 3, 6, 5, 2, 4, 5, 5, 6, 4, 7, 7, 6, 7, 6, 7, 9, 9, 10, 6, 9, 6, 2, 2], [4, 3, 3, 3, 2, 2, 4, 2, 3, 4, 5, 5, 5, 6, 6, 4, 5, 6, 4, 3, 2, 2, 2, 2], [4, 4, 4, 2, 3, 3, 4, 5, 6, 4, 7, 5, 8, 6, 4, 4, 7, 5, 4, 5, 7, 3, 2, 2], [5, 5, 3, 3, 4, 3, 5, 2, 6, 4, 5, 4, 5, 6, 6, 4, 5, 5, 4, 5, 8, 2, 2, 2], [6, 4, 3, 3, 4, 2, 4, 3, 6, 4, 5, 4, 5, 5, 5, 4, 5, 6, 4, 5, 3, 2, 2, 2], [2, 2, 4, 6, 6, 7, 5, 5, 6, 4, 5, 9, 5, 7, 8, 6, 8, 9, 6, 3, 2, 6, 2, 2], [2, 3, 5, 6, 2, 3, 5, 4, 6, 8, 8, 4, 6, 6, 9, 7, 9, 8, 9, 7, 7, 6, 2, 2], [2, 2, 3, 3, 4, 4, 8, 7, 5, 5, 6, 3, 4, 7, 8, 9, 7, 9, 10, 7, 9, 7, 3, 2], [2, 3, 6, 4, 8, 7, 5, 6, 8, 6, 6, 7, 4, 7, 7, 9, 7, 5, 6, 3, 3, 4, 2, 2], [5, 3, 3, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 6, 6, 6, 4, 5, 3, 3, 3, 6, 2, 2], [10, 6, 7, 3, 4, 3, 4, 4, 5, 4, 5, 6, 5, 6, 6, 5, 5, 5, 4, 3, 5, 8, 2, 2], [3, 2, 2, 2, 2, 2, 4, 3, 5, 3, 5, 4, 5, 6, 6, 5, 5, 4, 4, 5, 6, 3, 3, 2], [2, 7, 7, 7, 4, 4, 6, 7, 7, 4, 6, 5, 4, 6, 7, 11, 8, 4, 8, 8, 4, 3, 3, 2], [2, 3, 3, 4, 4, 3, 5, 6, 7, 7, 6, 5, 6, 7, 6, 4, 8, 8, 10, 8, 9, 6, 3, 2], [2, 3, 6, 4, 3, 5, 6, 5, 7, 4, 5, 5, 4, 7, 8, 9, 7, 8, 5, 3, 7, 3, 2, 2], [5, 3, 3, 2, 4, 2, 3, 3, 3, 4, 5, 6, 5, 4, 4, 6, 5, 6, 5, 5, 7, 5, 3, 2], [9, 6, 4, 3, 2, 2, 4, 5, 3, 4, 5, 6, 6, 6, 6, 4, 5, 5, 5, 3, 8, 3, 2, 2], [3, 2, 2, 3, 2, 2, 3, 3, 3, 4, 4, 6, 7, 5, 6, 6, 5, 6, 4, 5, 3, 2, 2, 2], [2, 7, 4, 5, 2, 4, 6, 7, 4, 4, 8, 6, 5, 6, 8, 9, 8, 9, 10, 10, 9, 6, 5, 2], [2, 4, 3, 4, 4, 5, 4, 4, 5, 7, 6, 6, 6, 7, 10, 4, 8, 8, 10, 6, 9, 3, 3, 2], [2, 3, 4, 4, 4, 6, 5, 5, 6, 7, 5, 6, 5, 7, 9, 7, 5, 5, 5, 3, 3, 3, 2, 2], [5, 3, 3, 2, 4, 2, 3, 3, 3, 4, 4, 6, 5, 4, 4, 5, 5, 6, 5, 5, 7, 3, 2, 2], [9, 5, 3, 3, 2, 3, 4, 5, 3, 4, 4, 6, 5, 6, 5, 4, 5, 6, 5, 5, 8, 3, 3, 2], [3, 2, 2, 3, 2, 2, 3, 3, 3, 4, 4, 5, 4, 5, 4, 6, 7, 6, 5, 5, 3, 2, 2, 2], [2, 8, 4, 5, 4, 4, 6, 7, 6, 4, 7, 4, 6, 8, 8, 10, 8, 5, 5, 7, 9, 5, 2, 2], [2, 3, 4, 4, 4, 5, 5, 4, 6, 7, 6, 5, 6, 7, 6, 4, 3, 4, 9, 7, 9, 3, 2, 2], [2, 3, 4, 4, 4, 7, 4, 5, 6, 7, 5, 6, 5, 6, 9, 6, 7, 8, 5, 3, 3, 3, 2, 2], [5, 3, 3, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 4, 4, 5, 9, 6, 4, 5, 7, 3, 3, 2], [9, 5, 3, 2, 2, 3, 4, 5, 3, 4, 5, 6, 5, 6, 6, 4, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 2, 3, 2, 2, 3, 3, 3, 4, 5, 6, 5, 5, 5, 6, 8, 4, 4, 7, 3, 2, 2, 2], [2, 8, 4, 4, 4, 4, 6, 6, 6, 7, 8, 6, 6, 8, 8, 10, 7, 5, 7, 5, 9, 5, 4, 2], [2, 4, 3, 4, 4, 5, 7, 3, 6, 7, 5, 6, 5, 7, 6, 4, 8, 4, 10, 8, 11, 5, 3, 2], [2, 3, 4, 4, 4, 7, 4, 5, 6, 7, 5, 6, 5, 6, 8, 6, 5, 6, 5, 3, 3, 3, 2, 2], [5, 3, 3, 2, 2, 2, 3, 3, 3, 4, 5, 6, 5, 4, 4, 5, 9, 6, 4, 5, 7, 3, 2, 2], [9, 6, 4, 3, 2, 3, 4, 5, 3, 4, 5, 6, 5, 6, 6, 4, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 2, 3, 2, 2, 3, 3, 3, 4, 5, 6, 5, 5, 4, 6, 6, 6, 3, 5, 2, 2, 2, 2], [2, 8, 6, 3, 4, 4, 6, 7, 6, 6, 6, 6, 6, 6, 8, 10, 8, 5, 5, 6, 9, 5, 3, 2], [2, 3, 5, 4, 4, 3, 4, 3, 3, 7, 5, 6, 6, 6, 6, 4, 7, 6, 7, 4, 9, 2, 2, 2], [2, 3, 4, 4, 4, 7, 4, 5, 6, 7, 5, 6, 5, 6, 6, 6, 5, 6, 5, 3, 3, 3, 2, 2], [5, 3, 3, 2, 2, 2, 3, 3, 3, 4, 5, 5, 5, 4, 4, 5, 9, 6, 4, 5, 7, 3, 2, 2], [9, 6, 4, 3, 2, 3, 4, 4, 3, 4, 5, 6, 5, 5, 6, 5, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 2, 3, 2, 2, 3, 3, 3, 4, 5, 6, 5, 5, 4, 6, 6, 6, 3, 7, 2, 2, 2, 2], [2, 8, 4, 4, 4, 4, 6, 6, 6, 7, 6, 6, 6, 6, 6, 6, 5, 5, 6, 6, 12, 9, 3, 2], [2, 4, 4, 6, 5, 4, 4, 4, 6, 7, 5, 5, 6, 7, 5, 4, 9, 4, 5, 7, 8, 2, 3, 2], [2, 3, 4, 4, 4, 7, 6, 4, 6, 7, 5, 6, 5, 6, 6, 6, 5, 6, 5, 3, 3, 3, 2, 2], [5, 3, 3, 2, 4, 2, 3, 3, 3, 4, 5, 5, 5, 4, 6, 5, 5, 6, 4, 5, 7, 3, 2, 2], [9, 6, 5, 3, 2, 3, 5, 4, 3, 4, 5, 6, 5, 5, 6, 4, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 2, 3, 2, 2, 3, 3, 3, 4, 5, 6, 5, 5, 4, 6, 6, 6, 3, 7, 2, 2, 2, 2], [2, 8, 6, 4, 4, 4, 6, 5, 6, 6, 6, 6, 6, 6, 6, 7, 5, 5, 3, 6, 9, 7, 3, 2], [2, 4, 4, 3, 4, 3, 4, 3, 6, 7, 5, 5, 6, 7, 6, 4, 8, 6, 5, 5, 9, 2, 2, 2], [2, 3, 4, 4, 4, 7, 4, 4, 6, 7, 5, 6, 5, 6, 8, 4, 5, 6, 5, 3, 3, 3, 2, 2], [3, 3, 3, 2, 2, 2, 3, 2, 5, 4, 5, 5, 5, 4, 4, 5, 9, 6, 4, 5, 7, 3, 2, 2], [9, 6, 5, 2, 2, 3, 5, 5, 3, 4, 5, 6, 5, 5, 6, 5, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 3, 3, 2, 2, 3, 3, 3, 4, 5, 6, 5, 5, 4, 6, 6, 6, 3, 6, 2, 2, 2, 2], [2, 8, 6, 4, 4, 4, 6, 5, 6, 6, 6, 6, 6, 6, 6, 9, 8, 5, 5, 6, 9, 7, 3, 2], [2, 3, 4, 3, 4, 5, 4, 3, 6, 4, 5, 5, 6, 4, 5, 4, 9, 4, 5, 6, 9, 2, 2, 2], [2, 3, 4, 4, 4, 7, 4, 4, 6, 7, 5, 6, 5, 5, 6, 4, 5, 8, 5, 2, 3, 3, 2, 2], [3, 3, 3, 2, 2, 2, 3, 2, 5, 4, 5, 5, 5, 4, 4, 5, 9, 6, 4, 5, 7, 3, 2, 2], [9, 6, 5, 2, 2, 3, 5, 4, 3, 4, 5, 6, 5, 5, 6, 5, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 2, 3, 2, 2, 3, 3, 3, 4, 5, 6, 5, 5, 4, 6, 6, 6, 3, 6, 2, 2, 2, 2], [2, 8, 6, 4, 4, 4, 6, 5, 6, 6, 6, 6, 6, 5, 6, 6, 5, 5, 5, 5, 9, 8, 6, 2], [2, 2, 3, 3, 4, 3, 4, 5, 3, 6, 4, 3, 6, 6, 6, 5, 5, 5, 6, 5, 9, 8, 4, 2], [2, 4, 4, 6, 4, 3, 4, 4, 5, 6, 5, 6, 8, 7, 8, 6, 8, 7, 10, 6, 9, 5, 2, 2], [2, 3, 4, 5, 4, 8, 6, 4, 7, 7, 5, 7, 5, 4, 8, 4, 5, 8, 6, 6, 7, 3, 2, 2], [5, 3, 3, 2, 2, 2, 3, 2, 5, 4, 5, 5, 5, 4, 4, 5, 9, 6, 4, 5, 7, 3, 2, 3], [9, 6, 5, 3, 2, 3, 5, 3, 3, 4, 5, 6, 7, 5, 6, 4, 5, 6, 5, 5, 2, 3, 3, 2], [4, 3, 3, 3, 2, 2, 4, 2, 3, 4, 5, 6, 5, 5, 4, 9, 6, 6, 3, 9, 7, 3, 2, 2], [2, 8, 4, 4, 3, 4, 6, 5, 6, 6, 7, 6, 6, 6, 7, 7, 7, 9, 6, 9, 9, 5, 4, 2], [2, 2, 4, 3, 4, 3, 4, 4, 3, 7, 5, 5, 6, 8, 5, 7, 5, 7, 6, 7, 9, 5, 3, 2], [3, 2, 5, 4, 4, 3, 4, 4, 6, 6, 5, 6, 3, 7, 6, 7, 7, 8, 10, 10, 7, 10, 4, 2], [2, 3, 4, 6, 5, 8, 6, 4, 6, 7, 5, 6, 5, 5, 8, 4, 5, 6, 5, 2, 3, 3, 2, 2], [5, 3, 3, 2, 4, 2, 3, 2, 5, 4, 5, 5, 5, 4, 5, 5, 5, 5, 4, 5, 7, 3, 2, 2], [9, 6, 5, 3, 2, 3, 5, 3, 3, 4, 5, 6, 7, 5, 6, 5, 5, 6, 4, 5, 3, 3, 3, 2], [4, 3, 3, 3, 2, 2, 4, 2, 3, 3, 5, 6, 5, 5, 4, 8, 5, 4, 5, 7, 5, 3, 2, 2], [2, 8, 6, 4, 4, 4, 6, 5, 6, 6, 6, 6, 6, 5, 7, 10, 7, 6, 7, 9, 7, 7, 4, 2], [2, 2, 4, 3, 4, 3, 4, 4, 5, 6, 5, 5, 6, 8, 5, 9, 8, 6, 7, 6, 8, 4, 2, 2], [3, 3, 2, 5, 4, 3, 7, 4, 6, 7, 5, 6, 6, 7, 8, 4, 6, 8, 7, 7, 8, 3, 3, 2], [2, 3, 4, 4, 4, 7, 4, 3, 7, 7, 5, 6, 5, 5, 9, 4, 5, 8, 6, 3, 3, 3, 2, 2], [5, 3, 3, 2, 4, 2, 3, 3, 3, 4, 5, 5, 5, 4, 4, 6, 9, 6, 4, 5, 7, 3, 2, 2], [9, 6, 5, 3, 2, 3, 5, 3, 3, 4, 5, 5, 5, 5, 6, 4, 5, 6, 5, 5, 3, 3, 3, 2], [4, 3, 3, 3, 2, 2, 4, 2, 3, 3, 5, 6, 5, 5, 4, 9, 6, 6, 4, 9, 5, 3, 2, 2], [2, 8, 6, 4, 4, 4, 6, 5, 6, 6, 6, 6, 6, 6, 6, 10, 8, 8, 6, 7, 6, 5, 4, 2], [2, 2, 4, 3, 4, 3, 4, 3, 5, 6, 5, 5, 6, 8, 3, 6, 5, 5, 5, 7, 10, 6, 2, 2], [2, 3, 4, 6, 4, 5, 7, 4, 6, 7, 5, 5, 7, 7, 6, 7, 2, 4, 9, 8, 8, 5, 2, 2], [2, 3, 4, 5, 5, 7, 6, 3, 7, 4, 5, 6, 5, 5, 9, 4, 5, 7, 5, 3, 3, 3, 2, 2], [3, 3, 3, 2, 4, 2, 3, 2, 3, 4, 4, 5, 5, 4, 4, 4, 5, 6, 4, 5, 7, 3, 2, 2], [9, 7, 7, 2, 2, 3, 5, 4, 3, 4, 5, 6, 7, 4, 6, 4, 5, 6, 5, 5, 3, 3, 3, 2], [4, 3, 3, 3, 2, 2, 4, 2, 3, 3, 5, 6, 5, 5, 4, 9, 6, 4, 6, 7, 5, 5, 2, 2], [2, 8, 6, 4, 4, 4, 6, 5, 6, 6, 6, 6, 6, 5, 6, 10, 8, 8, 6, 7, 7, 7, 4, 2], [2, 2, 4, 3, 4, 3, 4, 3, 5, 6, 5, 5, 6, 7, 5, 6, 5, 5, 5, 5, 8, 6, 2, 2]], "mean_width": 0.2906828703703704, "answer": "Office one written sentence.\n1. Franked Astron\n2. Franked Astron\n3. Franked Astron\n4. Franked Astron\n5. Franked Astron\n6. Franked Astron\n7. Franked Astron\n8. Franked Astron\n9. Franked Astron\n10. Franked Astron\n12. Franked Astron\n13. Franked Astron\n14. Franked Astron\n15", "same_as_dense": false}], "model": "HuggingFaceTB/SmolLM2-1.7B-Instruct"};
+const LIST = Array.isArray(RAW) ? RAW : [RAW];
+const Q = new URLSearchParams(location.search);
+const AUTO = LIST.length > 1 || Q.get('auto') === '1';
+let DATA = LIST[0], qi = 0, L = DATA.n_layers, C = DATA.n_chunks, FLOOR = DATA.floor || 2;
+let RUN = DATA.runs[0], T = RUN.tokens, B = RUN.blocks, runIdx = 0, autoTimer = null;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), ans = document.getElementById('ans');
+let rowOf = [];
+function rows() { rowOf = []; for (let k = 0; k < C; k++) rowOf.push(k % 2 ? (C / 2 - 1) - (k - 1) / 2 : C / 2 + k / 2); }
+rows();
+let W = 1200, H = 440, base = null, i = 0, timer = null, raf = null, sum = 0;
+const PAD = 46;
+function X(l) { return PAD + l * (W - 2 * PAD) / (L - 1); }
+function Y(k) { return 24 + rowOf[k] * (H - 48) / (C - 1); }
+function curve(c, x1, y1, x2, y2) { const m = (x1 + x2) / 2; c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(m, y1, m, y2, x2, y2); c.stroke(); }
+function col(k, a) { return k < FLOOR ? 'rgba(168,155,255,' + a + ')' : 'rgba(47,211,167,' + a + ')'; }
+function size() {
+  const d = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+  base = document.createElement('canvas'); base.width = W * d; base.height = H * d;
+  const b = base.getContext('2d'); b.setTransform(d, 0, 0, d, 0, 0);
+  b.fillStyle = '#3a414d';
+  for (let l = 0; l < L; l++) for (let k = 0; k < C; k++) { b.beginPath(); b.arc(X(l), Y(k), 2.6, 0, 7); b.fill(); }
+  b.beginPath(); b.arc(12, H / 2, 5, 0, 7); b.fill(); b.beginPath(); b.arc(W - 12, H / 2, 5, 0, 7); b.fill();
+  frame(i > 0 ? B[i - 1] : null, L + 1);
+}
+function frame(cur, upto) {
+  ctx.clearRect(0, 0, W, H); ctx.drawImage(base, 0, 0, W, H);
+  if (!cur) return;
+  const last = Math.min(Math.floor(upto), L - 1);
+  ctx.lineWidth = 1;
+  for (let k = 0; k < cur[0]; k++) { ctx.strokeStyle = col(k, .5); curve(ctx, 12, H / 2, X(0), Y(k)); }
+  for (let l = 0; l < last; l++) for (let a = 0; a < cur[l]; a++) {
+    ctx.strokeStyle = col(a, a < FLOOR ? .34 : .16); ctx.lineWidth = a < FLOOR ? 1.1 : .7;
+    for (let c = 0; c < cur[l + 1]; c++) curve(ctx, X(l), Y(a), X(l + 1), Y(c));
+  }
+  if (upto >= L - 1) { ctx.lineWidth = 1; for (let k = 0; k < cur[L - 1]; k++) { ctx.strokeStyle = col(k, .5); curve(ctx, X(L - 1), Y(k), W - 12, H / 2); } }
+  for (let l = 0; l <= last; l++) for (let k = 0; k < cur[l]; k++) { ctx.fillStyle = col(k, 1); ctx.beginPath(); ctx.arc(X(l), Y(k), 3.6, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#a89bff'; ctx.beginPath(); ctx.arc(12, H / 2, 5.5, 0, 7); ctx.fill();
+  if (upto >= L - 1) { ctx.beginPath(); ctx.arc(W - 12, H / 2, 5.5, 0, 7); ctx.fill(); }
+}
+function show(t) {
+  const cur = B[t]; cancelAnimationFrame(raf);
+  // the signal travels through the layers over most of the time given to one word
+  const dur = 0.8 * (+document.getElementById('speed').value), t0 = performance.now();
+  (function sweep() {
+    const p = Math.min(1, (performance.now() - t0) / dur) * (L + 0.01);
+    frame(cur, p); if (p < L) raf = requestAnimationFrame(sweep);
+  })();
+  const frac = cur.reduce((a, b) => a + b, 0) / (L * C); sum += frac;
+  const s = document.createElement('span'); s.textContent = T[t];
+  s.style.background = 'rgba(47,211,167,' + (0.06 + 0.6 * Math.max(0, (frac - FLOOR / C) / (1 - FLOOR / C))).toFixed(2) + ')';
+  s.title = Math.round(frac * 100) + '% of neurons'; ans.appendChild(s);
+  document.getElementById('cur').textContent = T[t].trim() || '(space)';
+  document.getElementById('curp').textContent = Math.round(frac * 100) + '% of neurons used';
+  document.getElementById('avg').textContent = 'Average so far: ' + Math.round(100 * sum / (t + 1)) + '%';
+  document.getElementById('count').textContent = 'Word ' + (t + 1) + ' of ' + T.length;
+}
+function next() { if (i >= T.length) { stop(); return; } show(i); i++; if (i >= T.length) stop(); }
+function stop() {
+  clearInterval(timer); timer = null; document.getElementById('play').textContent = i >= T.length ? 'Replay' : 'Play';
+  if (AUTO && autoOn && i >= T.length) { clearTimeout(autoTimer); autoTimer = setTimeout(advance, 3000); }
+}
+let autoOn = AUTO;
+function advance() {
+  if (!autoOn) return;
+  if (runIdx + 1 < DATA.runs.length) pick(runIdx + 1); else loadQ((qi + 1) % LIST.length);
+  play();
+}
+function reset() {
+  stop(); cancelAnimationFrame(raf); i = 0; sum = 0; ans.textContent = ''; frame(null, 0);
+  document.getElementById('cur').textContent = '-'; document.getElementById('curp').textContent = 'Press Play';
+  document.getElementById('avg').textContent = ''; document.getElementById('count').textContent = 'Word 0 of ' + T.length;
+  document.getElementById('play').textContent = 'Play';
+}
+function play() {
+  if (timer) { stop(); return; }
+  if (i >= T.length) reset();
+  document.getElementById('play').textContent = 'Pause'; next();
+  timer = setInterval(next, +document.getElementById('speed').value);
+}
+document.getElementById('play').onclick = play;
+document.getElementById('step').onclick = () => { stop(); next(); };
+document.getElementById('reset').onclick = reset;
+document.getElementById('speed').onchange = () => { if (timer) { clearInterval(timer); timer = setInterval(next, +document.getElementById('speed').value); } };
+document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') { e.preventDefault(); play(); } });
+window.addEventListener('resize', size);
+function pick(n) {
+  runIdx = n; RUN = DATA.runs[n]; T = RUN.tokens; B = RUN.blocks;
+  [...document.getElementById('runs').children].forEach((b, j) => b.classList.toggle('on', j === n));
+  document.getElementById('verdict').textContent = 'At this setting the answer is ' + (RUN.same_as_dense ? 'identical to' : 'different from') + ' the full model\'s, using ' + Math.round(RUN.mean_width * 100) + '% of neurons on average.';
+  reset();
+}
+function loadQ(n) {
+  qi = n; DATA = LIST[n]; L = DATA.n_layers; C = DATA.n_chunks; FLOOR = DATA.floor || 2; rows();
+  document.getElementById('prompt').textContent = DATA.prompt;
+  document.getElementById('meta').textContent = DATA.model + ' · ' + DATA.d_mlp + ' neurons per layer in ' + C + ' blocks' + (LIST.length > 1 ? ' · question ' + (n + 1) + ' of ' + LIST.length : '');
+  document.getElementById('dense').textContent = DATA.dense_answer;
+  document.getElementById('layers').textContent = L + ' layers, left to right';
+  const box = document.getElementById('runs'); box.textContent = '';
+  DATA.runs.forEach((r, k) => {
+    const b = document.createElement('button');
+    b.textContent = 'Threshold ' + r.tau + ' · ' + Math.round(r.mean_width * 100) + '% of neurons';
+    b.onclick = () => { clearTimeout(autoTimer); pick(k); if (autoOn) play(); }; box.appendChild(b);
+  });
+  RUN = DATA.runs[0]; T = RUN.tokens; B = RUN.blocks; i = 0; size(); pick(0);
+}
+if (AUTO) {
+  document.getElementById('speed').value = '2000';
+  const ab = document.createElement('button'); ab.textContent = 'Auto-play: on'; ab.className = 'on';
+  ab.onclick = () => { autoOn = !autoOn; ab.textContent = 'Auto-play: ' + (autoOn ? 'on' : 'off'); ab.classList.toggle('on', autoOn); clearTimeout(autoTimer); if (autoOn && !timer) play(); };
+  document.getElementById('reset').after(ab);
+}
+loadQ(Math.min(LIST.length - 1, Math.max(0, +Q.get('q') || 0)));
+if (+Q.get('run') > 0) pick(Math.min(DATA.runs.length - 1, +Q.get('run')));
+const jump = +Q.get('frame');
+if (jump > 0) { autoOn = false; for (let t = 0; t < Math.min(jump, T.length); t++) { show(t); i = t + 1; } cancelAnimationFrame(raf); frame(B[i - 1], L + 1); stop(); }
+else if (AUTO) setTimeout(play, 1500);
+</script>
+</body>
+</html>
