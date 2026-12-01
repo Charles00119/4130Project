@@ -112,14 +112,14 @@ function frame(cur, upto) {
   ctx.fillStyle = '#a89bff'; ctx.beginPath(); ctx.arc(12, H / 2, 5.5, 0, 7); ctx.fill();
   if (upto >= L - 1) { ctx.beginPath(); ctx.arc(W - 12, H / 2, 5.5, 0, 7); ctx.fill(); }
 }
+let sweepT = null;
+function stopSweep() { clearTimeout(sweepT); }
 function show(t) {
-  const cur = B[t]; cancelAnimationFrame(raf);
-  // the signal travels through the layers over most of the time given to one word
-  const dur = 0.8 * (+document.getElementById('speed').value), t0 = performance.now();
-  (function sweep() {
-    const p = Math.min(1, (performance.now() - t0) / dur) * (L + 0.01);
-    frame(cur, p); if (p < L) raf = requestAnimationFrame(sweep);
-  })();
+  const cur = B[t]; stopSweep();
+  // light the layers one at a time, left to right, over most of the time given to one word
+  const per = 0.8 * (+document.getElementById('speed').value) / (L + 1);
+  let k = 0;
+  (function stepLayer() { frame(cur, k); k++; if (k <= L) sweepT = setTimeout(stepLayer, per); })();
   const frac = cur.reduce((a, b) => a + b, 0) / (L * C); sum += frac;
   const s = document.createElement('span'); s.textContent = T[t];
   s.style.background = 'rgba(47,211,167,' + (0.06 + 0.6 * Math.max(0, (frac - FLOOR / C) / (1 - FLOOR / C))).toFixed(2) + ')';
@@ -141,7 +141,7 @@ function advance() {
   play();
 }
 function reset() {
-  stop(); cancelAnimationFrame(raf); i = 0; sum = 0; ans.textContent = ''; frame(null, 0);
+  stop(); stopSweep(); i = 0; sum = 0; ans.textContent = ''; frame(null, 0);
   document.getElementById('cur').textContent = '-'; document.getElementById('curp').textContent = 'Press Play';
   document.getElementById('avg').textContent = ''; document.getElementById('count').textContent = 'Word 0 of ' + T.length;
   document.getElementById('play').textContent = 'Play';
@@ -187,7 +187,7 @@ if (AUTO) {
 loadQ(Math.min(LIST.length - 1, Math.max(0, +Q.get('q') || 0)));
 if (+Q.get('run') > 0) pick(Math.min(DATA.runs.length - 1, +Q.get('run')));
 const jump = +Q.get('frame');
-if (jump > 0) { autoOn = false; for (let t = 0; t < Math.min(jump, T.length); t++) { show(t); i = t + 1; } cancelAnimationFrame(raf); frame(B[i - 1], L + 1); stop(); }
+if (jump > 0) { autoOn = false; for (let t = 0; t < Math.min(jump, T.length); t++) { show(t); i = t + 1; } stopSweep(); frame(B[i - 1], L + 1); stop(); }
 else if (AUTO) setTimeout(play, 1500);
 </script>
 </body>

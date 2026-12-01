@@ -4,7 +4,7 @@ CSI-4130/5130 course project, Fall 2026.
 
 - **Presentation video:** PASTE_VIDEO_LINK_HERE
 - **Report:** [report/report.pdf](report/report.pdf)
-- **Slides:** [slides.html](slides.html) (download or clone the repo and open it in a browser; arrow keys move between slides)
+- **Slides:** [slides.html](slides.html)
 
 ## Problem
 
@@ -83,7 +83,8 @@ experiments/    run_all.py (all experiments), bench_throughput.py
 analysis/       analyze.py (figures and tables)
 demo/           app.py (Gradio dashboard), record_animation.py + render_animation.py (replays)
 tests/          checks on a tiny random model
-report/         final report
+report/         final report, figures and results summary
+slides.html     presentation slides
 ```
 
 ## Citations and acknowledgements

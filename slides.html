@@ -98,8 +98,7 @@
 
 <section class="slide" data-demo="demo/recordings/all.html"><div class="label">Results</div><h2>Demo</h2><div class="body">
   <iframe title="Neuron activation animation"></iframe>
-  <p class="small">Each column is a layer, each dot is a block of 512 neurons. Purple is always on, green is what this token added, gray is switched off.
-     If the animation does not appear, <a href="demo/recordings/all.html" target="_blank">open it in a new tab</a>.</p>
+  <p class="small">Each column is a layer, each dot is a block of 512 neurons. Purple is always on, green is what this token added, gray is switched off.</p>
 </div></section>
 
 <section class="slide"><div class="label">Results</div><h2>Result 1: Adaptive beats fixed</h2><div class="cols">
@@ -169,7 +168,7 @@ function go(n) {
     const f = s.querySelector('iframe');
     if (f) { if (i === cur) { if (!f.getAttribute('src')) f.src = s.dataset.demo; } else f.removeAttribute('src'); }
   });
-  nav.textContent = (cur + 1) + ' / ' + slides.length + '   ← → to move, F for full screen';
+  nav.textContent = (cur + 1) + ' / ' + slides.length;
   nav.style.color = cur === 0 ? '#cfd8e6' : '#777';
   history.replaceState(null, '', '#' + (cur + 1));
 }
