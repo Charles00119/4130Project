@@ -2,7 +2,7 @@
 
 CSI-4130/5130 course project, Fall 2026.
 
-- **Presentation video:** PASTE_VIDEO_LINK_HERE
+- **Presentation video:** https://youtu.be/HukkSkpYtUM
 - **Report:** [report/report.pdf](report/report.pdf)
 - **Slides:** [slides.html](slides.html)
 
