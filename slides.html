@@ -32,6 +32,7 @@
   .title h1 { font-family:Merriweather,Georgia,serif; font-weight:700; font-size:4.6em; line-height:1.08; margin:0 0 7vh; max-width:86vw; }
   .title .who { font-size:1.35em; }
   .title .meta { position:absolute; right:12vw; bottom:20vh; font-size:.95em; line-height:1.9; }
+  .dot { display:inline-block; width:.7em; height:.7em; border-radius:50%; margin-right:.5em; }
   .small { font-size:.8em; color:var(--muted); margin-top:1vh; }
   .small a { color:var(--blue); }
   #nav { position:fixed; right:1.6vw; bottom:1.6vh; font-size:13px; color:#777; z-index:5; user-select:none; }
@@ -83,6 +84,19 @@
   <p class="t">WikiText</p><ul><li>Ordinary Wikipedia articles, used to see how well the model predicts normal text</li></ul>
   <p class="t">GSM8K</p><ul><li>Grade school math word problems that take a few steps to solve</li></ul>
   <p class="t">TriviaQA</p><ul><li>Trivia questions with short factual answers</li></ul>
+</div></section>
+
+<section class="slide"><div class="label">3 of 4 &nbsp;·&nbsp; Results and Demo</div><h2>The animation on the right</h2><div class="body">
+  <p>The model answering a question, one word at a time</p>
+  <p class="t">What each part is</p>
+  <ul><li>Each column is a layer, 24 in total, and the signal moves left to right</li>
+      <li>Each dot is a block of 512 neurons</li></ul>
+  <p class="t">The colors</p>
+  <ul><li><span class="dot" style="background:#8f7ff0"></span>Purple is always on</li>
+      <li><span class="dot" style="background:#17b890"></span>Green is what this word added</li>
+      <li><span class="dot" style="background:#9a9a9a"></span>Gray is switched off</li></ul>
+  <p class="t">What changes</p>
+  <ul><li>The same question is answered four times, with fewer neurons allowed each time</li></ul>
 </div></section>
 
 <section class="slide"><div class="label">3 of 4 &nbsp;·&nbsp; Results and Demo</div><h2>Result 1: Adaptive beats fixed</h2><div class="cols">
